@@ -21,9 +21,53 @@ function parsearCoordenadas(texto) {
     });
 }
 
-async function cargarLotes(url = "lotes.kml") {
+// El mapa de lotes (KML) vive en Firestore, en el documento config/mapa (campo "kml"), detrás del
+// login: así no queda como archivo público en el sitio. En el celular se guarda una copia
+// (localStorage) para abrir al instante y usar la app sin señal. Si no hay ninguna de las dos,
+// se prueba el archivo lotes.kml (así funcionaba antes, y sirve para la plantilla de ejemplo).
+const CLAVE_MAPA_LOCAL = "mapaLotesKml";
+
+function leerMapaLocal() {
+  try {
+    return localStorage.getItem(CLAVE_MAPA_LOCAL);
+  } catch (e) {
+    return null;
+  }
+}
+
+async function leerMapaDeFirestore() {
+  const doc = await db.collection("config").doc("mapa").get();
+  const kml = doc.exists ? doc.data().kml : null;
+  if (kml) {
+    try {
+      localStorage.setItem(CLAVE_MAPA_LOCAL, kml);
+    } catch (e) {
+      // sin espacio o almacenamiento bloqueado: no pasa nada, la próxima vez se vuelve a leer de Firestore
+    }
+  }
+  return kml || null;
+}
+
+async function obtenerTextoMapa(url) {
+  const local = leerMapaLocal();
+  if (local) {
+    // Se abre ya con la copia del celular y se actualiza en segundo plano para la próxima vez.
+    leerMapaDeFirestore().catch(() => {});
+    return local;
+  }
+  try {
+    const kml = await leerMapaDeFirestore();
+    if (kml) return kml;
+  } catch (e) {
+    // sin conexión o sin permiso: se sigue con el archivo
+  }
   const resp = await fetch(url);
-  const texto = await resp.text();
+  if (!resp.ok) throw new Error("No se encontró el mapa de lotes");
+  return resp.text();
+}
+
+async function cargarLotes(url = "lotes.kml") {
+  const texto = await obtenerTextoMapa(url);
   const xml = new DOMParser().parseFromString(texto, "text/xml");
 
   const lotes = [];

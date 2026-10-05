@@ -1,4 +1,4 @@
-const CACHE_NAME = "zogoibi-registro-v50";
+const CACHE_NAME = "zogoibi-registro-v51";
 const ARCHIVOS = [
   "./",
   "./index.html",
@@ -15,7 +15,6 @@ const ARCHIVOS = [
   "./auth.js",
   "./firebase-config.js",
   "./lotes.js",
-  "./lotes.kml",
   "./manifest.json",
   "./icon.png",
   "./jspdf.umd.min.js",
