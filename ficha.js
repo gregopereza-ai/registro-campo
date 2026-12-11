@@ -250,9 +250,27 @@ document.getElementById("fertilizantes-lista").addEventListener("click", (e) => 
   btn.closest(".producto-fila").remove();
 });
 
-// --- Foto de Monitoreo: se comprime en el celular antes de guardarla ---
-let fotoActual = null; // dataURL (string) de la foto lista para guardar, o null
-let coberturaVerdeActual = null; // % calculado de la foto actual, o null si no corresponde calcularlo
+// --- Fotos de Monitoreo (hasta 5): se comprimen en el celular antes de guardarlas ---
+const MAX_FOTOS = 5;
+// El registro entero tiene que entrar en un documento de la nube (tope 1 MB), así que las fotos se
+// reparten ese lugar: con 1 o 2 quedan como siempre, con 3 a 5 se achican un poco al guardar.
+const ESPACIO_FOTOS = 900000;
+const MAXIMO_POR_FOTO = 400000;
+let fotosActuales = []; // dataURLs listas para guardar
+let indiceCobertura = null; // cuál de las fotos se usa para la cobertura verde (o null)
+let versionCobertura = 0; // para descartar un cálculo que quedó viejo
+let tandaFotos = 0; // para descartar fotos que terminan de prepararse cuando ya se cambió de formulario
+let fotosPreparandose = 0;
+
+// La primera foto sigue en "foto" (como siempre) y las demás van en "fotosExtra".
+function fotosDeRegistro(registro) {
+  return [registro.foto, ...(registro.fotosExtra || [])].filter(Boolean);
+}
+
+function indiceCoberturaDe(registro) {
+  if (registro.coberturaVerde === undefined || registro.coberturaVerde === "") return null;
+  return Number(registro.coberturaFoto) || 0;
+}
 
 // Primera fecha de conteo de Emergencia cargada para esta campaña — antes de esa fecha el
 // cultivo todavía no emergió, así que no tiene sentido medir cobertura verde de una foto.
@@ -301,133 +319,219 @@ function calcularCoberturaVerde(dataUrl) {
   });
 }
 
-// Decide si corresponde ofrecer el cálculo de cobertura verde (según la fecha cargada y la
-// primera Emergencia de la campaña activa) y, si el usuario tildó que la foto es representativa
-// del lote, la calcula. No se calcula solo por tener foto — el usuario tiene que confirmarlo,
-// porque una foto de una maleza o plaga puntual no sirve para medir cobertura del lote.
-function actualizarCoberturaVerdeMonitoreo() {
-  const estado = document.getElementById("malezas-cobertura-estado");
-  const checkboxLabel = document.getElementById("malezas-cobertura-checkbox-label");
-  const checkbox = document.getElementById("malezas-cobertura-checkbox");
-  coberturaVerdeActual = null;
-  if (!fotoActual) {
-    estado.textContent = "";
-    checkboxLabel.hidden = true;
-    checkbox.checked = false;
-    return;
-  }
+// Por qué no se puede calcular la cobertura verde (texto para mostrar), o null si se puede.
+function motivoSinCobertura() {
   const campana = campanaActivaDe(loteActual);
-  if (!campana) {
-    estado.textContent = "";
-    checkboxLabel.hidden = true;
-    return;
-  }
+  if (!campana) return "";
   const fechaForm = document.getElementById("form-malezas").elements["fecha"].value;
   const fechaEmergencia = fechaEmergenciaDe(loteActual, campana.cultivo, campana.temporada);
   if (!fechaEmergencia) {
-    estado.textContent = "Todavía no hay una Emergencia cargada para esta campaña — la cobertura verde se calcula recién a partir de esa fecha.";
-    checkboxLabel.hidden = true;
-    checkbox.checked = false;
-    return;
+    return "Todavía no hay una Emergencia cargada para esta campaña — la cobertura verde se calcula recién a partir de esa fecha.";
   }
   if (!fechaForm || fechaForm < fechaEmergencia) {
-    estado.textContent = "Esta foto es de antes de la emergencia — no se calcula cobertura verde.";
-    checkboxLabel.hidden = true;
-    checkbox.checked = false;
+    return "Este monitoreo es de antes de la emergencia — no se calcula cobertura verde.";
+  }
+  return null;
+}
+
+// Dibuja las miniaturas y recalcula la cobertura de la foto elegida. No se calcula sola: el usuario
+// elige la foto que muestra bien el lote (una de una maleza o plaga puntual no sirve).
+function actualizarFotosMonitoreo() {
+  const grilla = document.getElementById("malezas-fotos");
+  const estado = document.getElementById("malezas-cobertura-estado");
+  const motivo = fotosActuales.length ? motivoSinCobertura() : "";
+  const puedeCobertura = motivo === null;
+  if (!puedeCobertura) indiceCobertura = null;
+
+  grilla.innerHTML = fotosActuales
+    .map((foto, i) => `<div class="foto-item${i === indiceCobertura ? " elegida" : ""}">
+        <img src="${foto}" class="foto-mini" data-i="${i}" alt="Foto ${i + 1}">
+        <button type="button" class="foto-quitar" data-i="${i}" aria-label="Quitar foto ${i + 1}">✕</button>
+        ${puedeCobertura ? `<button type="button" class="foto-cobertura" data-i="${i}" aria-pressed="${i === indiceCobertura}">${i === indiceCobertura ? "✓ Cobertura" : "🌿 Cobertura"}</button>` : ""}
+      </div>`)
+    .join("");
+  document.getElementById("malezas-foto-botones").hidden = fotosActuales.length >= MAX_FOTOS;
+
+  const version = ++versionCobertura;
+  if (!puedeCobertura) {
+    estado.textContent = motivo;
     return;
   }
-  checkboxLabel.hidden = false;
-  if (!checkbox.checked) {
-    estado.textContent = "";
+  if (indiceCobertura === null) {
+    estado.textContent = "Para calcular la cobertura verde, tocá 🌿 en la foto que muestre bien el lote.";
     return;
   }
   estado.textContent = "Calculando cobertura verde...";
-  calcularCoberturaVerde(fotoActual)
+  calcularCoberturaVerde(fotosActuales[indiceCobertura])
     .then((pct) => {
-      coberturaVerdeActual = pct;
+      if (version !== versionCobertura) return;
       estado.textContent = pct != null ? `🌿 Cobertura verde estimada: ${pct}%` : "";
     })
     .catch(() => {
-      estado.textContent = "";
+      if (version === versionCobertura) estado.textContent = "";
     });
 }
 
-document.getElementById("malezas-cobertura-checkbox").addEventListener("change", actualizarCoberturaVerdeMonitoreo);
+// Pone en el formulario las fotos de un registro (o lo deja vacío).
+function cargarFotosFormulario(fotos = [], indice = null) {
+  tandaFotos++;
+  fotosPreparandose = 0;
+  fotosActuales = fotos.slice(0, MAX_FOTOS);
+  indiceCobertura = indice !== null && fotosActuales[indice] ? indice : null;
+  document.getElementById("malezas-foto-estado").textContent = "";
+  actualizarFotosMonitoreo();
+}
+
+function redimensionarFoto(origen, maxLado, calidad) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error("Archivo de imagen inválido"));
+    img.onload = () => {
+      let { width, height } = img;
+      if (width > height && width > maxLado) {
+        height = Math.round((height * maxLado) / width);
+        width = maxLado;
+      } else if (height > maxLado) {
+        width = Math.round((width * maxLado) / height);
+        height = maxLado;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", calidad));
+    };
+    img.src = origen;
+  });
+}
 
 function comprimirImagen(archivo) {
   return new Promise((resolve, reject) => {
     const lector = new FileReader();
     lector.onerror = () => reject(new Error("No se pudo leer la imagen"));
-    lector.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Archivo de imagen inválido"));
-      img.onload = () => {
-        const maxLado = 1000;
-        let { width, height } = img;
-        if (width > height && width > maxLado) {
-          height = Math.round((height * maxLado) / width);
-          width = maxLado;
-        } else if (height > maxLado) {
-          width = Math.round((width * maxLado) / height);
-          height = maxLado;
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.6));
-      };
-      img.src = lector.result;
-    };
+    lector.onload = () => redimensionarFoto(lector.result, 1000, 0.6).then(resolve, reject);
     lector.readAsDataURL(archivo);
   });
 }
 
-function mostrarPreviewFoto(dataUrl) {
-  fotoActual = dataUrl;
-  const preview = document.getElementById("malezas-foto-preview");
-  const img = document.getElementById("malezas-foto-img");
-  const boton = document.getElementById("btn-elegir-foto");
-  if (dataUrl) {
-    img.src = dataUrl;
-    preview.hidden = false;
-    boton.hidden = true;
-    actualizarCoberturaVerdeMonitoreo();
-  } else {
-    img.src = "";
-    preview.hidden = true;
-    boton.hidden = false;
-    coberturaVerdeActual = null;
-    document.getElementById("malezas-cobertura-estado").textContent = "";
+// Antes de guardar: si entre todas no entran en el registro, achica las que haga falta.
+async function ajustarFotosParaGuardar(fotos) {
+  const tope = Math.min(MAXIMO_POR_FOTO, Math.floor(ESPACIO_FOTOS / (fotos.length || 1)));
+  const pasos = [[1000, 0.5], [900, 0.5], [800, 0.5], [700, 0.45], [600, 0.45], [500, 0.4], [400, 0.4]];
+  const resultado = [];
+  for (const foto of fotos) {
+    let nueva = foto;
+    for (let i = 0; i < pasos.length && nueva.length > tope; i++) {
+      nueva = await redimensionarFoto(foto, pasos[i][0], pasos[i][1]);
+    }
+    resultado.push(nueva);
   }
+  return resultado;
 }
 
-document.getElementById("btn-elegir-foto").addEventListener("click", () => {
-  document.getElementById("malezas-foto-input").click();
-});
-
-document.getElementById("malezas-foto-input").addEventListener("change", (e) => {
-  const archivo = e.target.files[0];
-  e.target.value = "";
-  if (!archivo) return;
+async function agregarFotos(archivos) {
+  const lugar = MAX_FOTOS - fotosActuales.length - fotosPreparandose;
+  if (archivos.length > lugar) mostrarToast(`Se pueden cargar hasta ${MAX_FOTOS} fotos por monitoreo`);
+  const elegidos = archivos.slice(0, Math.max(0, lugar));
+  if (!elegidos.length) return;
+  const tanda = tandaFotos;
   const estado = document.getElementById("malezas-foto-estado");
-  estado.textContent = "Preparando foto...";
-  comprimirImagen(archivo)
-    .then((dataUrl) => {
-      estado.textContent = "";
-      mostrarPreviewFoto(dataUrl);
-    })
-    .catch(() => {
-      estado.textContent = "";
-      mostrarToast("No se pudo procesar la foto");
-    });
+  fotosPreparandose += elegidos.length;
+  estado.textContent = elegidos.length === 1 ? "Preparando foto..." : "Preparando fotos...";
+  for (const archivo of elegidos) {
+    let foto = null;
+    try {
+      foto = await comprimirImagen(archivo);
+    } catch (err) {
+      mostrarToast("No se pudo procesar una foto");
+    }
+    if (tanda !== tandaFotos) return;
+    fotosPreparandose--;
+    if (foto) {
+      fotosActuales.push(foto);
+      actualizarFotosMonitoreo();
+    }
+  }
+  if (!fotosPreparandose) estado.textContent = "";
+}
+
+["camara", "galeria"].forEach((origen) => {
+  const input = document.getElementById(`malezas-foto-${origen}`);
+  document.getElementById(`btn-foto-${origen}`).addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    const archivos = [...input.files];
+    input.value = "";
+    agregarFotos(archivos);
+  });
 });
 
-document.getElementById("btn-quitar-foto").addEventListener("click", () => mostrarPreviewFoto(null));
+document.getElementById("malezas-fotos").addEventListener("click", (e) => {
+  const elemento = e.target.closest("[data-i]");
+  if (!elemento) return;
+  const i = Number(elemento.dataset.i);
+  if (elemento.classList.contains("foto-quitar")) {
+    fotosActuales.splice(i, 1);
+    if (indiceCobertura === i) indiceCobertura = null;
+    else if (indiceCobertura !== null && indiceCobertura > i) indiceCobertura--;
+    actualizarFotosMonitoreo();
+  } else if (elemento.classList.contains("foto-cobertura")) {
+    indiceCobertura = indiceCobertura === i ? null : i;
+    actualizarFotosMonitoreo();
+  } else {
+    abrirVisor(fotosActuales, i);
+  }
+});
 
 document.getElementById("form-malezas").addEventListener("input", (e) => {
-  if (e.target.name === "fecha" && fotoActual) actualizarCoberturaVerdeMonitoreo();
+  if (e.target.name === "fecha" && fotosActuales.length) actualizarFotosMonitoreo();
 });
+
+// --- Visor de fotos a pantalla completa, con botón para volver (en iPhone no había cómo salir) ---
+let visorFotos = [];
+let visorIndice = 0;
+
+function mostrarFotoVisor() {
+  const visor = document.getElementById("visor-fotos");
+  visor.querySelector("img").src = visorFotos[visorIndice];
+  visor.querySelector(".visor-pie").hidden = visorFotos.length < 2;
+  visor.querySelector(".visor-contador").textContent = `${visorIndice + 1} de ${visorFotos.length}`;
+}
+
+function cerrarVisor() {
+  document.getElementById("visor-fotos").hidden = true;
+  document.body.style.overflow = "";
+}
+
+function abrirVisor(fotos, indice) {
+  let visor = document.getElementById("visor-fotos");
+  if (!visor) {
+    visor = document.createElement("div");
+    visor.id = "visor-fotos";
+    visor.className = "visor-fotos";
+    visor.innerHTML = `<button type="button" class="visor-cerrar">✕ Volver</button>
+      <div class="visor-imagen"><img alt="Foto del monitoreo"></div>
+      <div class="visor-pie">
+        <button type="button" class="visor-anterior" aria-label="Foto anterior">‹</button>
+        <span class="visor-contador"></span>
+        <button type="button" class="visor-siguiente" aria-label="Foto siguiente">›</button>
+      </div>`;
+    visor.addEventListener("click", (e) => {
+      const paso = e.target.closest(".visor-anterior") ? -1 : e.target.closest(".visor-siguiente") ? 1 : 0;
+      if (paso) {
+        visorIndice = (visorIndice + paso + visorFotos.length) % visorFotos.length;
+        mostrarFotoVisor();
+      } else if (e.target.closest(".visor-cerrar") || e.target.classList.contains("visor-imagen")) {
+        cerrarVisor();
+      }
+    });
+    document.body.appendChild(visor);
+  }
+  visorFotos = fotos.slice();
+  visorIndice = indice;
+  visor.hidden = false;
+  document.body.style.overflow = "hidden";
+  mostrarFotoVisor();
+}
 
 // --- Meta del lote: nombre, ambiente, hectáreas (oficiales u obtenidas del mapa) ---
 function actualizarMetaFicha() {
@@ -488,7 +592,7 @@ function abrirFicha(nombreLote) {
   document.getElementById("siembra-resultado").textContent = "";
   document.getElementById("emergencia-resultado").textContent = "";
   document.getElementById("ficha-historial").hidden = true;
-  mostrarPreviewFoto(null);
+  cargarFotosFormulario();
 
   const campana = campanaActivaDe(nombreLote);
   document.getElementById("campana-cultivo").value = campana ? campana.cultivo : "Trigo";
@@ -766,7 +870,7 @@ document.getElementById("chips-categorias").addEventListener("click", (e) => {
   form.hidden = estabaAbierto;
   if (form.id === "form-pulverizacion") document.getElementById("productos-lista").innerHTML = "";
   if (form.id === "form-siembra") document.getElementById("fertilizantes-lista").innerHTML = "";
-  if (form.id === "form-malezas") mostrarPreviewFoto(null);
+  if (form.id === "form-malezas") cargarFotosFormulario();
   salirModoEdicion(form);
   if (!form.hidden) {
     const fechaInput = form.querySelector('[name="fecha"]');
@@ -804,10 +908,7 @@ function editarRegistro(id) {
   });
 
   if (registro.tipo === "malezas") {
-    mostrarPreviewFoto(registro.foto || null);
-    const checkboxCobertura = document.getElementById("malezas-cobertura-checkbox");
-    checkboxCobertura.checked = registro.coberturaVerde !== undefined && registro.coberturaVerde !== "";
-    actualizarCoberturaVerdeMonitoreo();
+    cargarFotosFormulario(fotosDeRegistro(registro), indiceCoberturaDe(registro));
   }
   if (form.elements["esPlan"]) {
     form.elements["esPlan"].checked = registro.estado === "planificada";
@@ -963,20 +1064,48 @@ document.getElementById("form-malezas").addEventListener("submit", (e) => {
   e.preventDefault();
   const form = e.target;
   const editando = !!edicionActual;
+  if (fotosPreparandose) {
+    mostrarToast("Esperá a que terminen de prepararse las fotos");
+    return;
+  }
+  const boton = form.querySelector('[type="submit"]');
   const datos = Object.fromEntries(new FormData(form).entries());
-  datos.foto = fotoActual || "";
-  datos.coberturaVerde = coberturaVerdeActual != null ? coberturaVerdeActual : "";
-  const promesa = guardarRegistroCategoria("malezas", datos);
-  if (!promesa) return;
-  promesa
-    .then(() => {
-      salirModoEdicion(form);
-      mostrarPreviewFoto(null);
-      form.hidden = true;
-      mostrarToast(editando ? "Malezas actualizadas" : "Malezas guardadas");
-      renderTimeline();
+  const indice = indiceCobertura;
+  const lote = loteActual;
+  const edicion = edicionActual;
+  boton.disabled = true;
+  // Se calcula acá (y no se usa el número en pantalla) por si se toca Guardar antes de que termine.
+  Promise.all([
+    ajustarFotosParaGuardar(fotosActuales.slice()),
+    indice !== null ? calcularCoberturaVerde(fotosActuales[indice]).catch(() => null) : null,
+  ])
+    .then(([fotos, cobertura]) => {
+      boton.disabled = false;
+      // Achicar las fotos tarda un momento: si mientras tanto se cambió de lote o de registro, no guardar.
+      if (loteActual !== lote || edicionActual !== edicion) {
+        mostrarToast("No se guardó el monitoreo: cambiaste de pantalla");
+        return;
+      }
+      datos.foto = fotos[0] || "";
+      datos.fotosExtra = fotos.slice(1);
+      datos.coberturaFoto = cobertura != null ? indice : "";
+      datos.coberturaVerde = cobertura != null ? cobertura : "";
+      const promesa = guardarRegistroCategoria("malezas", datos);
+      if (!promesa) return;
+      promesa
+        .then(() => {
+          salirModoEdicion(form);
+          cargarFotosFormulario();
+          form.hidden = true;
+          mostrarToast(editando ? "Malezas actualizadas" : "Malezas guardadas");
+          renderTimeline();
+        })
+        .catch(() => mostrarToast("No se pudo guardar (revisá tu conexión)"));
     })
-    .catch(() => mostrarToast("No se pudo guardar (revisá tu conexión)"));
+    .catch(() => {
+      boton.disabled = false;
+      mostrarToast("No se pudieron preparar las fotos");
+    });
 });
 
 document.getElementById("form-pulverizacion").addEventListener("submit", (e) => {
@@ -1170,8 +1299,14 @@ function detalleParaMostrar(r) {
     const fertTexto = (r.fertilizantes || []).map((f) => `${f.nombre} — ${f.dosis} kg/ha`).join("; ");
     if (fertTexto) html += `<dt>Fertilización</dt><dd>${escapeHtml(fertTexto)}</dd>`;
   }
-  if (r.tipo === "malezas" && r.foto) {
-    html += `<dd><img src="${r.foto}" class="foto-timeline" alt="Foto del monitoreo"></dd>`;
+  if (r.tipo === "malezas") {
+    const fotos = fotosDeRegistro(r);
+    if (fotos.length) {
+      const elegida = indiceCoberturaDe(r);
+      html += `<dd class="fotos-timeline${fotos.length > 1 ? " varias" : ""}">` +
+        fotos.map((foto, i) => `<img src="${foto}" class="foto-timeline${fotos.length > 1 && i === elegida ? " de-cobertura" : ""}" alt="Foto ${i + 1} del monitoreo">`).join("") +
+        "</dd>";
+    }
   }
   if (r.tipo === "cosecha" && r.rendimientoKgHa) {
     const estimacion = buscarEstimacionRendimiento(r);
@@ -1191,8 +1326,8 @@ function detalleParaMostrar(r) {
 document.getElementById("ficha-timeline").addEventListener("click", (e) => {
   const foto = e.target.closest(".foto-timeline");
   if (foto) {
-    const ventana = window.open();
-    if (ventana) ventana.document.write(`<img src="${foto.src}" style="max-width:100%">`);
+    const grupo = [...foto.parentElement.querySelectorAll(".foto-timeline")];
+    abrirVisor(grupo.map((img) => img.src), grupo.indexOf(foto));
     return;
   }
   const btnConfirmar = e.target.closest(".btn-confirmar");

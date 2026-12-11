@@ -569,7 +569,6 @@ textarea { resize: vertical; }
 }
 .campos-cultivo[hidden] { display: none; }
 #emergencia-variedad-label[hidden] { display: none; }
-#malezas-cobertura-checkbox-label[hidden] { display: none; }
 
 .productos-bloque {
   display: flex;
@@ -648,23 +647,72 @@ textarea { resize: vertical; }
   gap: 8px;
 }
 
-.foto-preview {
+.foto-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.foto-botones[hidden] { display: none; }
+
+.fotos-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.foto-item {
   position: relative;
-  display: inline-block;
-  width: fit-content;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
-.foto-preview[hidden] { display: none; }
 
-.foto-preview img {
+.foto-item img {
   display: block;
-  max-width: 160px;
-  max-height: 160px;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
   border-radius: 8px;
-  border: 1px solid var(--borde);
+  border: 2px solid var(--borde);
+  cursor: pointer;
+}
+.foto-item.elegida img { border: 3px solid var(--verde); }
+
+.foto-quitar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: white;
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 
-.foto-preview .btn-secundario {
-  margin-top: 6px;
+.foto-cobertura {
+  padding: 7px 2px;
+  border: 1px solid var(--verde);
+  border-radius: 8px;
+  background: white;
+  color: var(--verde-oscuro);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.foto-item.elegida .foto-cobertura {
+  background: var(--verde);
+  color: white;
+}
+
+.registro-card .fotos-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 0;
 }
 
 .registro-card .foto-timeline {
@@ -673,6 +721,72 @@ textarea { resize: vertical; }
   max-height: 220px;
   border-radius: 8px;
   margin-top: 8px;
+  cursor: pointer;
+}
+.registro-card .fotos-timeline.varias .foto-timeline {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+}
+.registro-card .foto-timeline.de-cobertura {
+  outline: 3px solid var(--verde);
+  outline-offset: -3px;
+}
+
+.visor-fotos {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.visor-fotos[hidden] { display: none; }
+
+.visor-cerrar {
+  align-self: flex-start;
+  margin: 12px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 24px;
+  background: white;
+  color: #111;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.visor-imagen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.visor-imagen img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.visor-pie {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 10px;
+  color: white;
+}
+.visor-pie[hidden] { display: none; }
+.visor-pie button {
+  width: 56px;
+  height: 48px;
+  border: 1px solid white;
+  border-radius: 10px;
+  background: transparent;
+  color: white;
+  font-size: 1.6rem;
   cursor: pointer;
 }
 
