@@ -75,7 +75,7 @@ async function cargarLotes(url = "lotes.kml") {
 
   folders.forEach((folder) => {
     const ambienteNombre = folder.querySelector(":scope > name")?.textContent.trim() || "";
-    const ambiente = /prof/i.test(ambienteNombre) ? "Profundo" : "Superficial";
+    const ambiente = /pastur/i.test(ambienteNombre) ? "Pastura" : /prof/i.test(ambienteNombre) ? "Profundo" : "Superficial";
 
     folder.querySelectorAll(":scope > Placemark").forEach((placemark) => {
       const nombreOriginal = placemark.querySelector("name")?.textContent.trim() || "";

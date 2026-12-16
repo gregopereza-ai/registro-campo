@@ -367,6 +367,7 @@ textarea { resize: vertical; }
 
 .color-profundo { background: #4a7c59; }
 .color-superficial { background: #c9a24b; }
+.color-pastura { background: #c0603f; }
 
 #mapa-wrapper {
   position: relative;
@@ -440,6 +441,7 @@ textarea { resize: vertical; }
 
 .lote-poligono.color-profundo { fill: #4a7c59; }
 .lote-poligono.color-superficial { fill: #c9a24b; }
+.lote-poligono.color-pastura { fill: #c0603f; }
 .lote-poligono:active,
 .lote-poligono.seleccionado {
   stroke: #1a1a1a;

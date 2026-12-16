@@ -1,4 +1,4 @@
-const CACHE_NAME = "zogoibi-registro-v52";
+const CACHE_NAME = "zogoibi-registro-v53";
 const ARCHIVOS = [
   "./",
   "./index.html",

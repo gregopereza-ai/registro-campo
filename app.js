@@ -377,7 +377,7 @@ function dibujarMapa() {
 
   const poligonosSvg = lotesCache
     .map((l, i) => {
-      const clase = l.ambiente === "Profundo" ? "color-profundo" : "color-superficial";
+      const clase = "color-" + l.ambiente.toLowerCase();
       const puntosSvg = l.poligono.map(proyectar).join(" ");
       return `<polygon points="${puntosSvg}" class="lote-poligono ${clase}" data-idx="${i}"></polygon>`;
     })
